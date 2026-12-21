@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JMdictDB — Cleaner Reader
 // @namespace    https://www.edrdg.org/jmwsgi/
-// @version      2.3.0
+// @version      2.4.0
 // @description  Tames JMdictDB's Submissions/Edits/Entry pages by making whole entries collapsible ([+]/[-] to a one-line summary), plus a filter box and light tidy-up. Diffs auto-collapse too, and each entry gets a Tools menu (N-gram counts, Kotobank, Weblio and more). Plain, old-web look on purpose — no cards, no shadows, no rounded pills. Nothing is deleted, only collapsed.
 // @author       Sean McBroom
 // @license      GPL-3.0-or-later
@@ -150,8 +150,8 @@
         accent: '#a83e62', accentContrast: '#ffffff',
         bg: '#fff8fa', surface: '#f6e8ed', border: '#d9b8c5', borderLight: '#ead6de',
         borderStrong: '#a77a89', text: '#38232b', muted: '#765b64', inputBg: '#fffdfd',
-        inputText: '#38232b', green: '#456b52', red: '#a83e62', amber: '#89621e',
-        diffAdd: '#456b52', diffDel: '#a83e62', diffHunk: '#685b91',
+        inputText: '#38232b', green: '#456b52', red: '#b02a10', amber: '#89621e',
+        diffAdd: '#456b52', diffDel: '#b02a10', diffHunk: '#685b91',
         visited: '#76518a', article: '#fffafb', pos: '#385e91'
       }
     },
@@ -162,8 +162,8 @@
         accent: '#a51f2b', accentContrast: '#ffffff',
         bg: '#fffaf0', surface: '#e8f0e5', border: '#b8cdb8', borderLight: '#d4e2d2',
         borderStrong: '#789478', text: '#30251d', muted: '#5d6b59', inputBg: '#fbfdf8',
-        inputText: '#30251d', green: '#176b45', red: '#a51f2b', amber: '#9a6b0b',
-        diffAdd: '#176b45', diffDel: '#a51f2b', diffHunk: '#65528d',
+        inputText: '#30251d', green: '#176b45', red: '#ad4408', amber: '#9a6b0b',
+        diffAdd: '#176b45', diffDel: '#ad4408', diffHunk: '#65528d',
         visited: '#76518a', article: '#edf5e9', pos: '#385e91'
       }
     }
@@ -206,6 +206,8 @@
   }
 
   html{ --jmd-font-size: 13px; }
+  html[data-jmd-theme="light"]{ color-scheme: light; }
+  html[data-jmd-theme="dark"]{ color-scheme: dark; }
 
   /* density tokens */
   html{ --jmd-sp-1:3px; --jmd-sp-2:6px; --jmd-sp-3:9px; --jmd-sp-4:14px; }
@@ -223,10 +225,31 @@
   html.jmd-enhanced body{ margin: 0 !important; }
   article {
     background: var(--jmd-article) !important;
+    border-color: var(--jmd-border-light);
   }
   main.jmd-content{ max-width: 900px; margin: var(--jmd-sp-4) auto; padding: 0 var(--jmd-sp-4); }
   a{ color: var(--jmd-accent); }
   a:visited{ color: var(--jmd-visited); }
+
+  /* ---- the site's own fixed colors, mapped to the theme ----
+     :where() keeps these weak, so the specific rules further down still win. */
+  :where(html.jmd-enhanced) :is(.descriptor, .abbr, .kattrs, .rattrs, .pos, .misc){ color: var(--jmd-green); }
+  :where(html.jmd-enhanced) :is(.caution, .nothead){ color: var(--jmd-red); }
+  :where(html.jmd-enhanced) .count{ color: var(--jmd-accent); }
+  :where(html.jmd-enhanced) .fakelink{ color: var(--jmd-accent); }
+  :where(html.jmd-enhanced) :is(table, tr, th, td, .kdinfo dl, .entrinfo){ border-color: var(--jmd-border); }
+  html.jmd-enhanced tr.conjbrk{ background: var(--jmd-surface-2); }
+  html.jmd-enhanced :is(.flash, .announce){ background: var(--jmd-surface-2); color: var(--jmd-text); border-color: var(--jmd-border-strong); }
+  html.jmd-enhanced :is(.flash.error, .announce){ border-color: var(--jmd-red); }
+  html.jmd-enhanced .flash.warn{ border-color: var(--jmd-amber); }
+  html.jmd-enhanced .flash.success{ border-color: var(--jmd-green); }
+  html.jmd-enhanced .flash.info{ border-color: var(--jmd-diff-hunk); }
+  :where(html.jmd-enhanced) :where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea){
+    background: var(--jmd-input-bg); color: var(--jmd-input-text); border: 1px solid var(--jmd-border);
+  }
+  :where(html.jmd-enhanced) :where(input[type="submit"], input[type="reset"], input[type="button"]){
+    background: var(--jmd-surface-2); color: var(--jmd-text); border: 1px solid var(--jmd-border-strong); padding: 2px 10px; cursor: pointer;
+  }
 
   /* ---- header / footer ---- */
   header.jmd-header{ background: var(--jmd-surface-2); border-bottom: 1px solid var(--jmd-border); padding: var(--jmd-sp-3) var(--jmd-sp-4); }
@@ -248,21 +271,23 @@
 
   footer{ background: var(--jmd-surface-2); border-top:1px solid var(--jmd-border); padding: var(--jmd-sp-4); margin-top: var(--jmd-sp-4); }
   footer .row{ max-width:900px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--jmd-sp-2); }
+  footer .row nav.navlinks{ margin:0; }
   footer .foottxt{ max-width:900px; margin: var(--jmd-sp-3) auto 0; font-size:.82em; color: var(--jmd-muted); }
   span.svc.navlinks{ font-size:.8em; color:var(--jmd-muted); font-family: var(--jmd-mono); }
 
   /* ---- one-time legend box ---- */
-  article.v-entr > hr{ display:none; }
+  article.v-entr hr{ display:none; }
   section#notes{
     background: var(--jmd-surface-2); border: 1px solid var(--jmd-border);
     padding: var(--jmd-sp-3) var(--jmd-sp-4); margin: 0 0 var(--jmd-sp-4); font-size: .88em; color: var(--jmd-muted);
   }
+  main > section#notes{ margin-top: var(--jmd-sp-4); }
   section#notes h2{ font-size:.85em; margin:0 0 6px; color: var(--jmd-text); }
   section#notes ul{ margin:0; padding-left:1.1em; }
   section#notes li{ margin-bottom:4px; }
 
   /* ---- entry: no card, just a hairline rule between entries ---- */
-  article.v-entr{ border-bottom: 1px solid var(--jmd-border-light); padding: 10px;  }
+  article.v-entr{ border: 0 solid var(--jmd-border); border-bottom-width: 1px; margin: 0; padding: 10px; }
   article.v-entr.jmd-mine{ border-left: 3px solid var(--jmd-accent); padding-left: var(--jmd-sp-3); }
   article.v-entr.jmd-filtered-out{ display:none !important; }
   article.v-entr.jmd-collapsed{ padding-bottom: var(--jmd-sp-2); }
@@ -278,7 +303,7 @@
   header.entry > a{ font-weight:bold; font-family: var(--jmd-mono); color: var(--jmd-accent); }
   span.status{ font-weight:bold; }
   span.status.jmd-status-active{ color: var(--jmd-green); }
-  span.status.jmd-status-deleted{ color: var(--jmd-red); }
+  span.status.jmd-status-deleted, span.status.jmd-status-rejected{ color: var(--jmd-red); }
   span.pend{ font-weight:bold; color: var(--jmd-amber); }
   span.pkid{ font-size:.85em; color: var(--jmd-muted); text-align:right; }
   span.email{ font-size:.9em; color: var(--jmd-muted); }
@@ -291,9 +316,10 @@
   div.kanj span.kanj{ font-size: calc(var(--jmd-font-size) * 1.2); color: var(--jmd-text); }
   div.rdng{ color: var(--jmd-muted); font-size: calc(var(--jmd-font-size) * 1.05); margin-bottom: var(--jmd-sp-2); }
   .v-entr:not(:has(> div.kanj)) div.rdng{ color: var(--jmd-text); font-size: calc(var(--jmd-font-size) * 1.2); }
-  div.conj{ display: none; }
+  article.v-entr div.conj{ display: none; }  /* linked from the Tools menu instead */
   .jmd-entry-body > form[action="edform.py"]{ text-align: left !important; }
   span.kattrs, span.rattrs{ font-size:.75em; color: var(--jmd-muted); }
+  span.kattrs .abbr, span.rattrs .abbr{ color: inherit; }
   html.jmd-dim-searchonly .kanj:has(+ span.kattrs [title="search-only kanji form"]){ opacity:.55; }
   html.jmd-dim-searchonly .rdng:has(+ span.rattrs [title="search-only kana form"]){ opacity:.55; }
 
@@ -320,7 +346,6 @@
     background: var(--jmd-surface-2); border:1px solid var(--jmd-border-strong); color: var(--jmd-text);
     padding:2px 10px; cursor:pointer; font-size:.85em;
   }
-  div.conj{ margin: var(--jmd-sp-1) 0; font-size:.9em; }
 
   /* ---- history ---- */
   div.hist{ margin-top: var(--jmd-sp-3); border-top: 1px dotted var(--jmd-border); padding-top: var(--jmd-sp-2); }
@@ -330,24 +355,24 @@
   }
   span.jmd-hist-count{ font-weight:normal; color: var(--jmd-muted); font-family: var(--jmd-sans); }
 
-  ol.hist-items{ list-style:none; margin: var(--jmd-sp-2) 0 0; padding:0; }
+  ol.hist-items{ font-size: 1em; list-style:none; margin: var(--jmd-sp-2) 0 0; padding:0; }
   li.hist-item{ border-left: 2px solid var(--jmd-border-light); padding: var(--jmd-sp-1) 0 var(--jmd-sp-1) var(--jmd-sp-2); margin-bottom: 2px; }
   li.hist-item.jmd-hrow-a{ border-left-color: var(--jmd-green); }
   li.hist-item.jmd-hrow-astar{ border-left-color: var(--jmd-amber); }
   li.hist-item.jmd-hrow-d{ border-left-color: var(--jmd-muted); }
-  li.hist-item.jmd-hrow-dstar{ border-left-color: var(--jmd-red); }
+  li.hist-item.jmd-hrow-dstar, li.hist-item.jmd-hrow-r{ border-left-color: var(--jmd-red); }
   li.hist-item > ul{ list-style:none; margin:0; padding:0; }
   li.header header{ display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; font-size:.9em; }
   span.stat{ font-weight:bold; }
   span.stat.jmd-stat-a{ color: var(--jmd-green); }
   span.stat.jmd-stat-astar{ color: var(--jmd-amber); }
   span.stat.jmd-stat-d{ color: var(--jmd-muted); }
-  span.stat.jmd-stat-dstar{ color: var(--jmd-red); }
+  span.stat.jmd-stat-dstar, span.stat.jmd-stat-r{ color: var(--jmd-red); }
   span.dt{ font-family: var(--jmd-mono); color: var(--jmd-muted); font-size:.95em; }
   span.name{ font-weight:bold; }
 
   li.comments, li.refs, li.diff{ margin-top:3px; }
-  li.comments dt, li.refs dt, li.diff dt{ font-size:.75em; font-weight:bold; color: var(--jmd-muted); margin-bottom:0; }
+  li.comments dt, li.refs dt, li.diff dt{ font-size:.8em; font-weight:bold; color: var(--jmd-muted); margin-bottom:0; }
   li.comments dl, li.refs dl, li.diff dl{ margin:0; }
   pre.preformat{
     font-family: var(--jmd-mono);
@@ -457,6 +482,7 @@
   #jmd-toolbar .jmd-count{ font-size:.8em; color: var(--jmd-muted); white-space:nowrap; }
   #jmd-filter{ flex: 1 1 200px; min-width:140px; background:var(--jmd-input-bg); border:1px solid var(--jmd-border); padding:3px 6px; color:var(--jmd-input-text); font-size:.88em; }
   .jmd-btn{ background: var(--jmd-surface-2); border:1px solid var(--jmd-border-strong); color: var(--jmd-text); padding:3px 9px; font-size:.82em; cursor:pointer; }
+  #jmd-settings-btn{ margin-left:auto; }
   .jmd-btn:hover{ border-color: var(--jmd-accent); }
 
   #jmd-settings-panel{
@@ -472,7 +498,7 @@
   .jmd-segmented button + button{ border-left:1px solid var(--jmd-border); }
   .jmd-segmented button.jmd-active{ background: var(--jmd-accent); color:var(--jmd-accent-contrast); }
   #jmd-opt-editor, #jmd-opt-capHeight, #jmd-opt-myname, #jmd-opt-myemail{ background:var(--jmd-input-bg); border:1px solid var(--jmd-border); padding:3px 6px; color:var(--jmd-input-text); box-sizing:border-box; }
-  #jmd-theme-preset{ width:100%; background:var(--jmd-input-bg); border:1px solid var(--jmd-border); color:var(--jmd-input-text); padding:4px; }
+  #jmd-theme-preset, #jmd-font-preset{ width:100%; background:var(--jmd-input-bg); border:1px solid var(--jmd-border); color:var(--jmd-input-text); padding:4px; }
   #jmd-opt-editor, #jmd-opt-myname, #jmd-opt-myemail{ width:100%; }
   #jmd-opt-capHeight{ width:60px; margin-left:6px; }
   .jmd-panel-actions{ text-align:right; }
@@ -523,7 +549,7 @@
   function classifyStatusAndStat() {
     document.querySelectorAll('span.status').forEach(el => {
       const t = el.textContent.trim().toLowerCase();
-      el.classList.add(t === 'active' ? 'jmd-status-active' : (t === 'deleted' ? 'jmd-status-deleted' : 'jmd-status-other'));
+      el.classList.add(t === 'active' ? 'jmd-status-active' : (t === 'deleted' ? 'jmd-status-deleted' : (t === 'rejected' ? 'jmd-status-rejected' : 'jmd-status-other')));
     });
     document.querySelectorAll('span.stat').forEach(el => {
       const t = el.textContent.trim();
@@ -532,10 +558,26 @@
       else if (t === 'A*') { cls = 'jmd-stat-astar'; row = 'jmd-hrow-astar'; }
       else if (t === 'D') { cls = 'jmd-stat-d'; row = 'jmd-hrow-d'; }
       else if (t === 'D*') { cls = 'jmd-stat-dstar'; row = 'jmd-hrow-dstar'; }
+      else if (t === 'R') { cls = 'jmd-stat-r'; row = 'jmd-hrow-r'; }
       el.classList.add(cls);
       const li = el.closest('li.hist-item');
       if (li) li.classList.add(row);
     });
+  }
+
+  // The site prints its Notes legend inside one of the entries, where it would
+  // collapse along with that entry. Move it to the end of the page.
+  function relocateNotes() {
+    const notes = document.querySelector('article.v-entr section#notes');
+    const main = document.querySelector('main.jmd-content');
+    if (notes && main) main.appendChild(notes);
+  }
+
+  // Remember each entry's own text for the filter. Must run after
+  // relocateNotes() and before any of our UI (e.g. the Tools menu) is added,
+  // so that neither can produce matches.
+  function cacheSearchText() {
+    document.querySelectorAll('article.v-entr').forEach(a => { a._jmdSearchText = a.textContent.toLowerCase(); });
   }
 
   // Fix: the site's native "(show/hide N older history records)" link calls
@@ -843,6 +885,16 @@
         menu.appendChild(a);
       });
 
+      const conj = article.querySelector('div.conj a');
+      if (conj) {
+        const a = document.createElement('a');
+        a.href = conj.href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = 'Conjugations';
+        menu.appendChild(a);
+      }
+
       const tags = Array.from(article.querySelectorAll('span.pos .abbr')).map(e => e.textContent.trim());
       const infl = inflectedForms(main, tags);
       if (infl.length) {
@@ -885,14 +937,15 @@
     const info = [];
     document.querySelectorAll('article.v-entr').forEach(article => {
       const links = article.querySelectorAll('.pkid a');
-      if (links.length < 2) return;
+      if (!links.length) return;
       const id = links[0].textContent.trim();
+      byId.set(id, article);   // the oldest entry of a chain has no parent link itself
+      if (links.length < 2) return;
       const parent = links[1].textContent.trim();
-      byId.set(id, article);
-      info.push({ article, id, parent });
+      info.push({ article, parent });
     });
-    // place children before their parents: walk newest-first so a parent is
-    // moved only after its own child has been positioned
+    // the page may list a chain in any order, so a parent that already has its
+    // own thread below it takes that thread along when it moves
     info.forEach(({ article, parent }) => {
       const parentArticle = byId.get(parent);
       if (!parentArticle || parentArticle === article || parentArticle.dataset.jmdThreaded) return;
@@ -902,19 +955,23 @@
         holder.className = 'jmd-thread';
         article.after(holder);
       }
+      const ownThread = parentArticle.nextElementSibling;
       holder.appendChild(parentArticle);
+      if (ownThread && ownThread !== holder && ownThread.classList.contains('jmd-thread')) holder.appendChild(ownThread);
       parentArticle.dataset.jmdThreaded = '1';
     });
   }
 
-  // The N-gram lookup tool (opened from the Tools menu) returns a
+  const NGRAM_TITLES = ['Google N-gram Corpus Counts', 'Kyoto/Melbourne N-gram Corpus Counts'];
+
+  // The N-gram lookup tools (opened from the Tools menu) return a
   // bare, 1990s-style HTML page with a plain <TABLE> of word/count/percent.
   // This adds per-row checkboxes to include/exclude terms from the percentage
   // math, a sort button, and a copy-to-clipboard that exports a plain
   // markdown-style pipe table (with a live preview) — easy to read as flat
   // text and with no character-width math to get wrong for mixed-width terms.
   function enhanceNgramPage() {
-    if (document.title.trim() !== 'Google N-gram Corpus Counts') return;
+    if (!NGRAM_TITLES.includes(document.title.trim())) return;
     document.documentElement.classList.add('jmd-ngram-page');
 
     const table = document.querySelector('table');
@@ -1158,13 +1215,18 @@
     displayPercentages(); // also renders the first preview
   }
 
-  // Remove the plain " | " separators between nav links.
+  // Remove the plain " | " separators (and stray nbsp's) between nav links.
   function tidyNavSeparators() {
     document.querySelectorAll('nav.navlinks').forEach(nav => {
       Array.from(nav.childNodes).forEach(n => {
-        if (n.nodeType === 3 && n.textContent.trim() === '|') n.remove();
+        if (n.nodeType === 3 && /^[\s|]*$/.test(n.textContent)) n.remove();
       });
     });
+  }
+
+  // A page showing a single entry opens expanded: there is nothing to skim.
+  function defaultExpanded() {
+    return !state.collapseEntries || document.querySelectorAll('article.v-entr').length === 1;
   }
 
   // The main feature: collapse each whole submission down to one line
@@ -1218,7 +1280,7 @@
       });
 
       article._jmdSetExpanded = setExpanded;
-      setExpanded(!state.collapseEntries);
+      setExpanded(defaultExpanded());
       article.dataset.jmdWrapped = '1';
     });
   }
@@ -1257,11 +1319,11 @@
     const entries = document.querySelectorAll('article.v-entr');
     let shown = 0;
     entries.forEach(a => {
-      const match = !q || a.textContent.toLowerCase().includes(q);
+      const match = !q || a._jmdSearchText.includes(q);
       a.classList.toggle('jmd-filtered-out', !match);
       if (match) {
         shown++;
-        if (a._jmdSetExpanded) a._jmdSetExpanded(q ? true : !state.collapseEntries);
+        if (a._jmdSetExpanded) a._jmdSetExpanded(q ? true : defaultExpanded());
       }
     });
     updateCounter(shown);
@@ -1355,6 +1417,10 @@
       </div>`;
     document.body.insertBefore(bar, document.body.firstChild);
     wireToolbar(bar);
+    if (!document.querySelector('article.v-entr')) {
+      // nothing to count, filter or expand on search/edit/help pages
+      ['#jmd-count', '#jmd-filter', '#jmd-expand-all', '#jmd-collapse-all'].forEach(s => { bar.querySelector(s).hidden = true; });
+    }
     updateCounter();
   }
 
@@ -1404,7 +1470,7 @@
 
     panel.querySelector('#jmd-opt-collapseEntries').addEventListener('change', e => {
       state.collapseEntries = e.target.checked; saveState();
-      setAllEntries(!state.collapseEntries);
+      setAllEntries(defaultExpanded());
     });
     panel.querySelector('#jmd-opt-threadParents').addEventListener('change', e => {
       state.threadParents = e.target.checked; saveState();
@@ -1444,7 +1510,7 @@
       state = Object.assign({}, DEFAULTS, { savedName: state.savedName, savedEmail: state.savedEmail });
       saveState();
       applyState();
-      setAllEntries(!state.collapseEntries);
+      setAllEntries(defaultExpanded());
       setAllHistory(!state.collapseHistory);
       setAllDiffs(!state.collapseDiff);
     });
@@ -1517,6 +1583,8 @@
     const isJmdictdbPage = !!document.querySelector('header.jmd-header, main.jmd-content');
     if (isJmdictdbPage) {
       document.documentElement.classList.add('jmd-enhanced');
+      relocateNotes();
+      cacheSearchText();
       classifyStatusAndStat();
       fixOlderHistoryToggle();
       buildHistoryCollapsers();
