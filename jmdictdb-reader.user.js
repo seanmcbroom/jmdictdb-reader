@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JMdictDB — Cleaner Reader
 // @namespace    https://www.edrdg.org/jmwsgi/
-// @version      2.5.0
+// @version      2.6.0
 // @description  Tames JMdictDB's Submissions/Edits/Entry pages by making whole entries collapsible ([+]/[-] to a one-line summary), plus a filter box and light tidy-up. Diffs auto-collapse too, and each entry gets a Tools menu (N-gram counts, Kotobank, Weblio and more). Plain, old-web look on purpose — no cards, no shadows, no rounded pills. Nothing is deleted, only collapsed.
 // @author       Sean McBroom
 // @license      GPL-3.0-or-later
@@ -407,18 +407,22 @@
   /* external links menu + threaded parent entries */
   span.jmd-links-wrap{ position:relative; display:inline-block; }
   div.jmd-links-menu{
-    display:none; position:absolute; left:0; top:100%; z-index:50; min-width:220px;
-    background: var(--jmd-surface-2); border:1px solid var(--jmd-border); padding:4px 0;
-    font-family: var(--jmd-sans); font-size:.85em;
+    display:none; position:absolute; left:0; top:100%; z-index:50; width:max-content; max-width:calc(100vw - 24px);
+    background: var(--jmd-surface-2); border:1px solid var(--jmd-border-strong); padding:6px 0;
+    font-family: var(--jmd-sans); font-size: calc(var(--jmd-font-size) * .9); line-height:1.4; color: var(--jmd-text);
   }
-  div.jmd-links-menu.open{ display:block; }
-  div.jmd-links-menu a{ display:block; padding:2px 8px 2px 16px; color: var(--jmd-accent); text-decoration:none; }
-  div.jmd-links-menu button{
-    display:block; width:100%; text-align:left; background:none; border:none; border-top:1px solid var(--jmd-border);
-    margin-top:4px; padding:4px 8px 2px 8px; font: inherit; color: var(--jmd-accent); cursor:pointer;
+  div.jmd-links-menu.open{ display:flex; flex-wrap:wrap; }
+  div.jmd-links-menu.jmd-up{ top:auto; bottom:100%; }
+  div.jmd-links-col{ padding:0 12px; }
+  div.jmd-links-col + div.jmd-links-col{ border-left:1px solid var(--jmd-border); }
+  div.jmd-links-head{ font-weight:bold; font-size:.85em; color: var(--jmd-muted); margin-top:8px; }
+  div.jmd-links-head:first-child{ margin-top:0; }
+  div.jmd-links-menu a, div.jmd-links-menu button{
+    display:block; width:100%; box-sizing:border-box; text-align:left; background:none; border:none; padding:2px 0;
+    font:inherit; color: var(--jmd-accent); text-decoration:none; cursor:pointer;
   }
-  div.jmd-links-menu button:hover{ color: var(--jmd-text); text-decoration:underline; }
-  div.jmd-links-menu a:hover{ color: var(--jmd-text); text-decoration:underline; }
+  div.jmd-links-menu :is(a, button):is(:hover, :focus-visible){ color: var(--jmd-text); text-decoration:underline; }
+  span.jmd-links-tag{ color: var(--jmd-green); font-family: var(--jmd-mono); font-size:.9em; }
   html.jmd-enhanced div.jmd-thread{ margin-left: 24px; border-left:1px solid var(--jmd-border); padding-left: 8px; }
 
   /* diff line coloring: text color only, no background fill (toggle via html.jmd-diff-off) */
@@ -821,13 +825,15 @@
     return lines.join('\n');
   }
 
-  // "Tools" menu per entry (idea from stephenmk/edrdg-scripts): lookups on
-  // N-gram tools (searched with every kanji/reading form) and other
+  // "Tools" menu per entry (idea from stephenmk/edrdg-scripts): N-gram counts
+  // (searched with every kanji/reading form), part-of-speech checks, and other
   // dictionary sites (main headword only). $1 is replaced by the URL-encoded
   // term(s).
-  const EXT_LINKS = [
-    { label: 'N-gram counts (Google)', all: true, url: 'https://www.edrdg.org/~jwb/cgi-bin/ngramlookup?sent=$1' },
-    { label: 'N-gram counts (KM)', all: true, url: 'https://www.edrdg.org/~jwb/cgi-bin/ngramlookupwww?sent=$1' },
+  const NGRAM_LINKS = [
+    { label: 'All forms (Google)', url: 'https://www.edrdg.org/~jwb/cgi-bin/ngramlookup?sent=$1' },
+    { label: 'All forms (Kyoto/Melbourne)', url: 'https://www.edrdg.org/~jwb/cgi-bin/ngramlookupwww?sent=$1' }
+  ];
+  const DICT_LINKS = [
     { label: 'Kotobank', url: 'https://kotobank.jp/search?q=$1' },
     { label: 'Weblio', url: 'https://www.weblio.jp/content/$1' },
     { label: 'Eijiro', url: 'https://eow.alc.co.jp/search?q=$1' },
@@ -837,8 +843,8 @@
 
   // Conservative inflection helper for the "(inflected)" N-gram link: plain
   // negative, polite, te, past, conditional (ba) and volitional forms for
-  // regular ichidan / godan / suru verbs, a handful of i-adjective forms, and
-  // noun+する for vs nouns. Irregular or ambiguous cases yield nothing.
+  // regular ichidan / godan / suru verbs, and a handful of i-adjective forms.
+  // Irregular or ambiguous cases yield nothing.
   // GODAN rows: a-, i-, e-, o-stem, then the euphonic (onbin) stem for te/ta.
   const GODAN = {
     'う': ['わ', 'い', 'え', 'お', 'っ'],
@@ -873,19 +879,66 @@
       if (has(/^v5u-s$/)) out.push(main + 'て', main + 'た');   // 問う -> 問うて / 問うた
       else out.push(stem + te + teEnd, stem + te + taEnd);
       out.push(stem + e + 'ば', stem + o + 'う');
-    } else if (has(/^vs$/) && !main.endsWith('する')) {
-      out.push(main + 'する');
     }
     return out;
   }
 
+  // N-gram searches that show how a word is actually used, for deciding on (or
+  // double-checking) its part-of-speech tags. 'tag' matches the tags a check is
+  // about; the menu marks checks whose tag the entry already has.
+  const POS_CHECKS = [
+    { label: 'Suru verb', tag: /^vs$/, forms: w => [w, w + 'する', w + 'した', w + 'して', w + 'をする'] },
+    { label: 'の / な adjective', tag: /^adj-(no|na)$/, forms: w => [w + 'の', w + 'な'] },
+    { label: 'な-adjective', tag: /^adj-na$/, forms: w => [w, w + 'な', w + 'に', w + 'だ', w + 'である', w + 'さ'] },
+    { label: 'Adverb', tag: /^adv$/, forms: w => [w, w + 'に', w + 'と'] },
+    { label: 'と adverb / たる adjective', tag: /^(adv-to|adj-t)$/, forms: w => [w, w + 'と', w + 'とした', w + 'たる'] },
+    { label: 'Noun (with particles)', tag: /^n$/, forms: w => [w, w + 'が', w + 'を', w + 'は', w + 'に'] },
+    { label: 'Suru verb transitivity', tag: /^v[ti]$/, forms: w => ['を', 'が', 'に'].flatMap(p => [p + w + 'する', p + w + 'した']) }
+  ];
+  const VERB_CHECKS = [
+    { label: 'Transitivity (を / が / に)', tag: /^v[ti]$/, forms: w => ['を', 'が', 'に'].map(p => p + w) }
+  ];
+  const VERB_TAG = /^v([124]|5|k$|z$|n$|r$|s-)/;
+
+  // The checks that make sense for a headword with these part-of-speech tags.
+  function posChecks(main, tags) {
+    if (/[、。]/.test(main)) return [];   // proverbs and whole sentences
+    const isVerb = tags.some(t => VERB_TAG.test(t));
+    const inflects = isVerb || tags.includes('adj-i');
+    const nounLike = tags.some(t => /^(n|n-.*|vs|adv|adv-to|adj-(no|na|t|f))$/.test(t));
+    return (isVerb && !tags.includes('exp') ? VERB_CHECKS : []).concat(!inflects || nounLike ? POS_CHECKS : []);
+  }
+
+  // Keep an open menu on screen: shift it left, or open it upwards.
+  function placeLinkMenu(btn, menu) {
+    menu.classList.remove('jmd-up');
+    menu.style.left = '0';
+    const box = menu.getBoundingClientRect();
+    const over = box.right - (document.documentElement.clientWidth - 8);
+    if (over > 0) menu.style.left = -Math.min(over, Math.max(0, box.left - 8)) + 'px';
+    const toolbar = document.getElementById('jmd-toolbar');
+    const top = toolbar ? toolbar.getBoundingClientRect().bottom : 0;
+    const fitsAbove = btn.getBoundingClientRect().top - top > box.height;
+    if (box.bottom > window.innerHeight && fitsAbove) menu.classList.add('jmd-up');
+  }
+
   function closeLinkMenus(except) {
-    document.querySelectorAll('.jmd-links-menu.open').forEach(m => { if (m !== except) m.classList.remove('open'); });
+    document.querySelectorAll('.jmd-links-menu.open').forEach(m => {
+      if (m === except) return;
+      m.classList.remove('open');
+      m.previousElementSibling.setAttribute('aria-expanded', 'false');
+    });
   }
 
   function buildLinkMenus() {
     document.addEventListener('click', e => {
       if (!e.target.closest || !e.target.closest('.jmd-links-wrap')) closeLinkMenus();
+    });
+    document.addEventListener('keydown', e => {
+      const open = e.key === 'Escape' && document.querySelector('.jmd-links-menu.open');
+      if (!open) return;
+      closeLinkMenus();
+      open.previousElementSibling.focus();
     });
     document.querySelectorAll('article.v-entr').forEach(article => {
       if (article.dataset.jmdLinks) return;
@@ -902,39 +955,64 @@
       btn.type = 'button';
       btn.className = 'jmd-ngram-btn';
       btn.textContent = 'Tools';
+      btn.setAttribute('aria-expanded', 'false');
       const menu = document.createElement('div');
       menu.className = 'jmd-links-menu';
 
-      EXT_LINKS.forEach(l => {
+      const addColumn = () => {
+        const col = document.createElement('div');
+        col.className = 'jmd-links-col';
+        return menu.appendChild(col);
+      };
+      const addHead = (col, text) => {
+        const head = document.createElement('div');
+        head.className = 'jmd-links-head';
+        head.textContent = text;
+        col.appendChild(head);
+      };
+      const addLink = (col, label, href, title) => {
         const a = document.createElement('a');
-        a.href = l.url.replace('$1', () => (l.all ? forms : [main]).map(encodeURIComponent).join('+'));
+        a.href = href;
         a.target = '_blank';
         a.rel = 'noopener noreferrer';
-        a.textContent = l.label;
-        menu.appendChild(a);
+        a.textContent = label;
+        if (title) a.title = title;
+        return col.appendChild(a);
+      };
+      const fillUrl = (url, terms) => url.replace('$1', () => terms.map(encodeURIComponent).join('+'));
+
+      const tags = [...new Set(entryForms(article, 'span.pos .abbr'))];
+      // words usually written in kana are checked in kana as well
+      const reading = entryForms(article, 'div.rdng span.rdng')[0];
+      const usuallyKana = entryForms(article, 'span.misc .abbr').includes('uk');
+      const bases = usuallyKana && reading && reading !== main ? [main, reading] : [main];
+
+      const ngrams = addColumn();
+      addHead(ngrams, 'N-gram counts');
+      NGRAM_LINKS.forEach(l => addLink(ngrams, l.label, fillUrl(l.url, forms), forms.join(' ')));
+      const infl = bases.flatMap(b => { const list = inflectedForms(b, tags); return list.length ? [b].concat(list) : []; });
+      if (infl.length) addLink(ngrams, 'Inflected forms', fillUrl(NGRAM_LINKS[0].url, infl), infl.join(' '));
+
+      const checks = posChecks(main, tags);
+      if (checks.length) addHead(ngrams, 'N-gram part-of-speech checks');
+      checks.forEach(check => {
+        const terms = bases.flatMap(check.forms);
+        const a = addLink(ngrams, check.label, fillUrl(NGRAM_LINKS[0].url, terms), terms.join(' '));
+        const have = tags.filter(t => check.tag.test(t));
+        if (!have.length) return;
+        const mark = document.createElement('span');
+        mark.className = 'jmd-links-tag';
+        mark.textContent = ' [' + have.join(',') + ']';
+        mark.title = 'Already tagged in this entry';
+        a.appendChild(mark);
       });
 
+      const other = addColumn();
+      addHead(other, 'Dictionaries');
+      DICT_LINKS.forEach(l => addLink(other, l.label, fillUrl(l.url, [main])));
+      addHead(other, 'This entry');
       const conj = article.querySelector('div.conj a');
-      if (conj) {
-        const a = document.createElement('a');
-        a.href = conj.href;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = 'Conjugations';
-        menu.appendChild(a);
-      }
-
-      const tags = Array.from(article.querySelectorAll('span.pos .abbr')).map(e => e.textContent.trim());
-      const infl = inflectedForms(main, tags);
-      if (infl.length) {
-        const a = document.createElement('a');
-        a.href = EXT_LINKS[0].url.replace('$1', () => [main].concat(infl).map(encodeURIComponent).join('+'));
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = 'N-gram counts (inflected)';
-        a.title = [main].concat(infl).join(' ');
-        menu.insertBefore(a, menu.children[2] || null);
-      }
+      if (conj) addLink(other, 'Conjugations', conj.href);
 
       const copy = document.createElement('button');
       copy.type = 'button';
@@ -944,12 +1022,14 @@
         copy.textContent = 'Copied!';
         setTimeout(() => { copy.textContent = 'Copy glosses (for AI)'; }, 1200);
       });
-      menu.appendChild(copy);
+      other.appendChild(copy);
 
       btn.addEventListener('click', () => {
         const willOpen = !menu.classList.contains('open');
         closeLinkMenus(menu);
         menu.classList.toggle('open', willOpen);
+        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        if (willOpen) placeLinkMenu(btn, menu);
       });
       wrap.append(btn, menu);
       anchor.appendChild(wrap);
@@ -1107,6 +1187,10 @@
       refreshPreview();
     }
 
+    // Marks the highest count in copied text. It goes at the end of the line
+    // because fonts disagree on how wide it is, which would break the columns.
+    function starFor(row) { return hasMultipleResults && row === topRow ? ' \u2605' : ''; }
+
     // A tidy, properly-aligned plain table for the clipboard: real column
     // widths (East-Asian-width aware), right-aligned numbers, no header --
     // the term/count/share order is obvious enough on its own. Includes an
@@ -1125,7 +1209,8 @@
           term: row.cells[WORD_COL].textContent.trim(),
           count: row.cells[COUNT_COL].textContent.trim(),
           share: withPct ? (pct ? pct + '%' : '\u2014') : '',
-          bar: withPct && pct ? buildBar(parseFloat(pct)) : ''
+          bar: withPct && pct ? buildBar(parseFloat(pct)) : '',
+          star: starFor(row)
         };
       });
 
@@ -1142,7 +1227,7 @@
       rows.forEach(r => {
         let line = padEndVisual(r.term, termW) + GAP + padStartVisual(r.count, countW);
         if (withPct) line += GAP + padEndVisual(r.bar, BAR_WIDTH) + GAP + padStartVisual(r.share, shareW);
-        lines.push(line);
+        lines.push(line + r.star);
       });
 
       return lines.join('\n');
@@ -1161,7 +1246,8 @@
         return {
           term: row.cells[WORD_COL].textContent.trim(),
           count: row.cells[COUNT_COL].textContent.trim(),
-          share: withPct ? (pct ? pct + '%' : 'N/A') : ''
+          share: withPct ? (pct ? pct + '%' : 'N/A') : '',
+          star: starFor(row)
         };
       });
       const termW = Math.max(...rows.map(r => displayWidth(r.term)));
@@ -1178,7 +1264,7 @@
       rows.forEach(r => {
         let line = '│ ' + padEndVisual(r.term, termW) + ' │ ' + padStartVisual(r.count, countW) + ' │';
         if (withPct) line += ' ' + padStartVisual(r.share, shareW) + ' │';
-        lines.push(line);
+        lines.push(line + r.star);
       });
       lines.push(border('╰', '┴', '╯'));
       return lines.join('\n');
