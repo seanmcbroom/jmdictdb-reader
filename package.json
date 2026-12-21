@@ -1,6 +1,6 @@
 {
   "name": "jmdictdb-reader",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "description": "Tampermonkey userscript that tidies up the JMdictDB editor pages",
   "license": "GPL-3.0-or-later",

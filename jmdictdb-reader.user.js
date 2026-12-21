@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JMdictDB — Cleaner Reader
 // @namespace    https://www.edrdg.org/jmwsgi/
-// @version      2.4.0
+// @version      2.5.0
 // @description  Tames JMdictDB's Submissions/Edits/Entry pages by making whole entries collapsible ([+]/[-] to a one-line summary), plus a filter box and light tidy-up. Diffs auto-collapse too, and each entry gets a Tools menu (N-gram counts, Kotobank, Weblio and more). Plain, old-web look on purpose — no cards, no shadows, no rounded pills. Nothing is deleted, only collapsed.
 // @author       Sean McBroom
 // @license      GPL-3.0-or-later
@@ -362,14 +362,15 @@
   li.hist-item.jmd-hrow-d{ border-left-color: var(--jmd-muted); }
   li.hist-item.jmd-hrow-dstar, li.hist-item.jmd-hrow-r{ border-left-color: var(--jmd-red); }
   li.hist-item > ul{ list-style:none; margin:0; padding:0; }
-  li.header header{ display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; font-size:.9em; }
+  li.header header{ display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; font-size:.82em; }
   span.stat{ font-weight:bold; }
   span.stat.jmd-stat-a{ color: var(--jmd-green); }
   span.stat.jmd-stat-astar{ color: var(--jmd-amber); }
   span.stat.jmd-stat-d{ color: var(--jmd-muted); }
   span.stat.jmd-stat-dstar, span.stat.jmd-stat-r{ color: var(--jmd-red); }
   span.dt{ font-family: var(--jmd-mono); color: var(--jmd-muted); font-size:.95em; }
-  span.name{ font-weight:bold; }
+  span.jmd-ago{ color: var(--jmd-muted); }
+  span.name{ font-weight:bold; font-size:.95em; }
 
   li.comments, li.refs, li.diff{ margin-top:3px; }
   li.comments dt, li.refs dt, li.diff dt{ font-size:.8em; font-weight:bold; color: var(--jmd-muted); margin-bottom:0; }
@@ -599,6 +600,34 @@
       };
       link.addEventListener('click', activate);
       link.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } });
+    });
+  }
+
+  // "8 months ago" for a site timestamp ("2024-11-04 10:54:01", in UTC).
+  function timeAgo(stamp, now) {
+    const m = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)$/.exec(stamp);
+    if (!m) return '';
+    const secs = (now - Date.parse(m[1] + 'T' + m[2] + 'Z')) / 1000;
+    if (Number.isNaN(secs)) return '';
+    const DAY = 86400;
+    const units = [['year', 365.25 * DAY], ['month', 30.4375 * DAY], ['day', DAY], ['hour', 3600], ['minute', 60]];
+    for (const [unit, size] of units) {
+      const n = Math.floor(secs / size);
+      if (n >= 1) return n + ' ' + unit + (n === 1 ? '' : 's') + ' ago';
+    }
+    return 'just now';
+  }
+
+  // Show each history item's age next to its timestamp.
+  function addRelativeDates() {
+    const now = Date.now();
+    document.querySelectorAll('li.hist-item span.dt').forEach(dt => {
+      const ago = timeAgo(dt.textContent.trim(), now);
+      if (!ago) return;
+      const el = document.createElement('span');
+      el.className = 'jmd-ago';
+      el.textContent = '(' + ago + ')';
+      dt.after(el);
     });
   }
 
@@ -1587,6 +1616,7 @@
       cacheSearchText();
       classifyStatusAndStat();
       fixOlderHistoryToggle();
+      addRelativeDates();
       buildHistoryCollapsers();
       highlightDiffs();
       buildDiffCollapsers();
